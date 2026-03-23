@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel da Gerência - Manutenção e Segurança AABB</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+        body { background-color: #eef2f5; color: #333; padding: 20px; }
+        
+        header { text-align: center; margin-bottom: 30px; }
+        header h1 { color: #004b87; }
+
+        /* Layout em Grid: Lado a lado no PC, empilhado no celular */
+        .painel-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .coluna { background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        .coluna h2 { border-bottom: 2px solid #eee; padding-bottom: 10px; margin-bottom: 15px; color: #555; }
+
+        /* Estilo de cada chamado (Card) */
+        .card {
+            background: #fdfdfd;
+            border: 1px solid #ddd;
+            border-left: 5px solid #ccc;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 6px;
+        }
+
+        /* Cores de Gravidade */
+        .card.alta { border-left-color: #e74c3c; } 
+        .card.media { border-left-color: #f1c40f; } 
+        .card.baixa { border-left-color: #3498db; } 
+        .card.sanada { border-left-color: #2ecc71; opacity: 0.7; } 
+
+        .card h3 { font-size: 1.1em; margin-bottom: 5px; color: #222; }
+        .card p { font-size: 0.9em; color: #555; margin-bottom: 8px; line-height: 1.4; }
+        .tag { font-weight: bold; color: #004b87; }
+
+        /* Botão de Resolver */
+        .btn-resolver {
+            background-color: #2ecc71;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        .btn-resolver:hover { background-color: #27ae60; }
+
+        @media (max-width: 768px) {
+            .painel-container { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Painel de Ocorrências</h1>
+        <p>Acompanhamento de Manutenção e Segurança</p>
+    </header>
+
+    <div class="painel-container">
+        <div class="coluna" id="coluna-pendentes">
+            <h2>🚨 Pendentes</h2>
+            <p id="msg-sem-pendentes">Carregando ocorrências...</p>
+        </div>
+
+        <div class="coluna" id="coluna-historico">
+            <h2>✅ Histórico (Sanadas)</h2>
+        </div>
+    </div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+    import { getFirestore, collection, onSnapshot, doc, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+
+    // Suas chaves reais do projeto AABB
+    const firebaseConfig = {
+        apiKey: "AIzaSyBxylsKnBRsUNdkvvFIPhJtKIRV-qoVJpk",
+        authDomain: "aabb-manutencao.firebaseapp.com",
+        projectId: "aabb-manutencao",
+        storageBucket: "aabb-manutencao.firebasestorage.app",
+        messagingSenderId: "209316722923",
+        appId: "1:209316722923:web:639b52e4eb0f117d7126ae"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const colunaPendentes = document.getElementById('coluna-pendentes');
+    const colunaHistorico = document.getElementById('coluna-historico');
+
+    // A Mágica do Tempo Real: onSnapshot fica "escutando" o banco de dados sem parar
+    onSnapshot(collection(db, "ocorrencias"), (querySnapshot) => {
+        
+        // Limpa as colunas toda vez que recebe uma atualização nova
+        colunaPendentes.innerHTML = '<h2>🚨 Pendentes</h2>';
+        colunaHistorico.innerHTML = '<h2>✅ Histórico (Sanadas)</h2>';
+        
+        let temPendente = false;
+
+        querySnapshot.forEach((documento) => {
+            const dados = documento.data();
+            const id = documento.id; 
+            
+            let classeGravidade = "baixa";
+            if (dados.gravidade && dados.gravidade.includes("Alta")) classeGravidade = "alta";
+            if (dados.gravidade && dados.gravidade.includes("Média")) classeGravidade = "media";
+            if (dados.status === "Sanada") classeGravidade = "sanada";
+
+            const cardHTML = `
+                <div class="card ${classeGravidade}">
+                    <h3>📍 ${dados.local}</h3>
+                    <p><span class="tag">Relato:</span> ${dados.descricao}</p>
+                    <p><span class="tag">Risco:</span> ${dados.gravidade}</p>
+                    <p><span class="tag">Perfil:</span> ${dados.perfil}</p>
+                    ${dados.status === 'Pendente' ? `<button class="btn-resolver" onclick="marcarComoSanada('${id}')">✔ Marcar como Sanada</button>` : `<p><span class="tag">Status:</span> Resolvido ✅</p>`}
+                </div>
+            `;
+
+            if (dados.status === "Pendente") {
+                colunaPendentes.innerHTML += cardHTML;
+                temPendente = true;
+            } else {
+                colunaHistorico.innerHTML += cardHTML;
+            }
+        });
+
+        if (!temPendente) {
+            colunaPendentes.innerHTML += '<p>Nenhuma ocorrência pendente no momento. Tudo tranquilo! 😎</p>';
+        }
+
+    }, (erro) => {
+        console.error("Erro ao escutar dados em tempo real: ", erro);
+        colunaPendentes.innerHTML += '<p>Erro ao conectar com o banco de dados.</p>';
+    });
+
+    // Função global para o botão conseguir atualizar o status
+    window.marcarComoSanada = async function(idDocumento) {
+        if(confirm("Tem certeza que este problema foi resolvido? Ele irá para o histórico.")) {
+            try {
+                const docRef = doc(db, "ocorrencias", idDocumento);
+                await updateDoc(docRef, { status: "Sanada" });
+                // Note que o alert continua, mas não precisamos mais mandar a tela recarregar. O onSnapshot faz isso!
+                alert("Ocorrência movida para o Histórico de Sanadas!");
+            } catch (erro) {
+                console.error("Erro ao atualizar: ", erro);
+                alert("Erro ao tentar atualizar o status.");
+            }
+        }
+    }
+
+</script>
+</body>
+</html>

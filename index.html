@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AABB Aracaju - Relato de Manutenção e Segurança</title>
+    <style>
+        /* Reset e base */
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, sans-serif; }
+        body { background-color: #f4f7f6; color: #333; padding: 20px; display: flex; justify-content: center; }
+
+        /* Container responsivo (Mobile-first) */
+        .container { 
+            background: #fff; 
+            width: 100%; 
+            max-width: 500px; 
+            padding: 25px; 
+            border-radius: 8px; 
+            box-shadow: 0 4px 10px rgba(0,0,0,0.1); 
+        }
+        h2 { text-align: center; color: #004b87; margin-bottom: 20px; }
+
+        /* Elementos do formulário */
+        .form-group { margin-bottom: 18px; }
+        label { display: block; margin-bottom: 8px; font-weight: bold; font-size: 0.95em; color: #444;}
+        
+        /* Inputs confortáveis para toque no celular */
+        input[type="text"], select, textarea {
+            width: 100%; 
+            padding: 14px; 
+            border: 1px solid #ccc; 
+            border-radius: 6px; 
+            font-size: 1em;
+            background-color: #fafafa;
+        }
+        textarea { resize: vertical; min-height: 120px; }
+
+        /* Botão de envio adaptado para mobile */
+        button {
+            width: 100%; 
+            padding: 16px; 
+            background-color: #004b87; 
+            color: white; 
+            border: none;
+            border-radius: 6px; 
+            font-size: 1.1em; 
+            font-weight: bold; 
+            cursor: pointer; 
+            transition: background 0.3s;
+        }
+        button:hover { background-color: #003366; }
+
+        /* Ajustes finos para telas muito pequenas */
+        @media (max-width: 400px) {
+            .container { padding: 15px; }
+            h2 { font-size: 1.4em; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Reportar Ocorrência</h2>
+    <form id="form-manutencao">
+        
+        <div class="form-group">
+            <label for="perfil">Quem está relatando?</label>
+            <select id="perfil" required>
+                <option value="" disabled selected>Selecione seu perfil...</option>
+                <option value="Sócio Efetivo">Sócio - Categoria Efetivo</option>
+                <option value="Sócio Comunitário">Sócio - Categoria Comunitário</option>
+                <option value="Funcionário">Funcionário</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="local">Local da Ocorrência</label>
+            <select id="local" required>
+                <option value="" disabled selected>Selecione o local...</option>
+                <option value="Piscina Adulto">Piscina Adulto</option>
+                <option value="Piscina Infantil">Piscina Infantil</option>
+                <option value="Quadras">Quadras Esportivas</option>
+                <option value="Secretaria">Secretaria</option>
+                <option value="Academia">Academia</option>
+                <option value="Outros">Outros</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="descricao">Descrição do Problema</label>
+            <textarea id="descricao" placeholder="Descreva o que aconteceu. Ex: Fio desencapado, piso escorregadio, cano vazando..." required></textarea>
+        </div>
+
+        <button type="submit">Enviar Relato</button>
+    </form>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
+    import { getFirestore, collection, addDoc } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-firestore.js";
+
+    // Suas chaves reais do projeto AABB
+    const firebaseConfig = {
+        apiKey: "AIzaSyBxylsKnBRsUNdkvvFIPhJtKIRV-qoVJpk",
+        authDomain: "aabb-manutencao.firebaseapp.com",
+        projectId: "aabb-manutencao",
+        storageBucket: "aabb-manutencao.firebasestorage.app",
+        messagingSenderId: "209316722923",
+        appId: "1:209316722923:web:639b52e4eb0f117d7126ae"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // FUNÇÃO DO AGENTE: Classificador Automático de Risco
+    function classificarGravidadeAutomata(textoDescricao) {
+        const textoFormatado = textoDescricao.toLowerCase();
+        
+        const riscoAlto = ["choque", "fio", "fumaça", "curto", "escorregadio", "sangue", "caiu", "queimando", "fogo", "risco", "aberto", "corte"];
+        const riscoMedio = ["vazamento", "cano", "entupido", "quebrado", "sem água", "vazando", "pingando", "lâmpada queimada"];
+        
+        if (riscoAlto.some(palavra => textoFormatado.includes(palavra))) {
+            return "Alta (Risco de Acidente / Imediato)";
+        } else if (riscoMedio.some(palavra => textoFormatado.includes(palavra))) {
+            return "Média (Manutenção Urgente)";
+        } else {
+            return "Baixa (Rotina / Agendar Manutenção)";
+        }
+    }
+
+    document.getElementById('form-manutencao').addEventListener('submit', async (evento) => {
+        evento.preventDefault(); 
+
+        const perfil = document.getElementById('perfil').value;
+        const local = document.getElementById('local').value;
+        const descricao = document.getElementById('descricao').value;
+        
+        const gravidadeCalculada = classificarGravidadeAutomata(descricao);
+
+        try {
+            await addDoc(collection(db, "ocorrencias"), {
+                perfil: perfil,
+                local: local,
+                descricao: descricao,
+                gravidade: gravidadeCalculada, 
+                status: "Pendente", 
+                dataRegistro: new Date().toISOString() 
+            });
+            
+            alert(`Relato enviado com sucesso! O sistema classificou a prioridade como: ${gravidadeCalculada}`);
+            document.getElementById('form-manutencao').reset(); 
+            
+        } catch (erro) {
+            console.error("Erro ao salvar ocorrência: ", erro);
+            alert("Houve um erro. Verifique sua conexão ou a configuração do Firebase.");
+        }
+    });
+</script>
+
+</body>
+</html>
